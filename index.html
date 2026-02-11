@@ -1,0 +1,847 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Xamz Shorts V5.1 Flat UI</title>
+    <style>
+        /* --- CSS OPTIMIZED --- */
+        :root {
+            --bg-color: #000000;
+            --text-color: #ffffff;
+            --accent-color: #fe2c55;
+            --nav-height: 60px;
+            --safe-area: env(safe-area-inset-bottom, 20px);
+            --font-stack: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; font-family: var(--font-stack); }
+
+        body {
+            background-color: var(--bg-color); color: var(--text-color);
+            overflow: hidden; height: 100vh; width: 100vw;
+            display: flex; flex-direction: column;
+        }
+
+        svg { width: 24px; height: 24px; fill: currentColor; pointer-events: none; }
+
+        /* --- VIEW CONTAINER --- */
+        .view-section {
+            flex: 1; height: calc(100vh - var(--nav-height));
+            overflow-y: auto; overflow-x: hidden;
+            display: none; position: relative;
+            -webkit-overflow-scrolling: touch;
+        }
+        .view-section.active { display: block; }
+
+        /* --- 1. FEED STYLE --- */
+        #feed-view {
+            scroll-snap-type: y mandatory;
+            scrollbar-width: none;
+            background: #000;
+        }
+        #feed-view::-webkit-scrollbar { display: none; }
+
+        .short-item {
+            width: 100%; height: 100%;
+            scroll-snap-align: start; scroll-snap-stop: always;
+            position: relative; background-color: #111;
+            display: flex; justify-content: center; align-items: center;
+            overflow: hidden;
+        }
+
+        .short-video {
+            width: 100%; height: 100%; object-fit: cover; display: block;
+            z-index: 1;
+        }
+
+        /* Play/Pause Overlay */
+        .play-status-icon {
+            position: absolute; top: 50%; left: 50%;
+            transform: translate(-50%, -50%) scale(0.8);
+            font-size: 60px; color: rgba(255,255,255,0.9);
+            pointer-events: none; z-index: 5; opacity: 0;
+            transition: opacity 0.2s, transform 0.2s;
+        }
+        .play-status-icon.visible { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+
+        /* UI Layer */
+        .overlay-ui {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none;
+            z-index: 10;
+            background: linear-gradient(to top, rgba(0,0,0,0.8) 0%, transparent 40%);
+            padding: 0 20px; padding-bottom: calc(var(--safe-area) + 90px);
+            display: flex; flex-direction: column; justify-content: flex-end;
+        }
+
+        /* Sidebar Buttons */
+        .actions-sidebar {
+            position: absolute; right: 10px; bottom: calc(20px + var(--safe-area));
+            display: flex; flex-direction: column; gap: 20px; align-items: center; pointer-events: auto;
+        }
+
+        .action-btn {
+            background: none; border: none; color: white;
+            display: flex; flex-direction: column; align-items: center; cursor: pointer;
+            transition: transform 0.1s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        .action-btn:active { transform: scale(0.85); }
+        .action-btn svg { width: 34px; height: 34px; margin-bottom: 4px; filter: drop-shadow(0 2px 5px rgba(0,0,0,0.5)); transition: fill 0.2s; }
+        .action-label { font-size: 12px; font-weight: 600; text-shadow: 0 1px 3px rgba(0,0,0,0.8); }
+
+        /* Avatar */
+        .avatar-container { position: relative; margin-bottom: 12px; cursor: pointer; }
+        .avatar { width: 50px; height: 50px; border-radius: 50%; border: 2px solid white; object-fit: cover; background: #333; }
+        .follow-plus {
+            position: absolute; bottom: -6px; left: 50%; transform: translateX(-50%);
+            background-color: var(--accent-color); color: white; border-radius: 50%;
+            width: 20px; height: 20px; display: flex; align-items: center; justify-content: center;
+            font-size: 16px; font-weight: bold; transition: transform 0.3s;
+        }
+        .follow-plus.hidden { display: none; }
+
+        /* Text Info */
+        .info-area { width: 75%; pointer-events: auto; text-align: left; z-index: 2; }
+        .username { font-weight: 700; font-size: 16px; margin-bottom: 8px; text-shadow: 0 1px 2px rgba(0,0,0,0.8); }
+        .caption { font-size: 14px; line-height: 1.4; margin-bottom: 12px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-shadow: 0 1px 2px rgba(0,0,0,0.8); }
+        
+        .music-ticker { display: flex; align-items: center; font-size: 13px; overflow: hidden; white-space: nowrap; }
+        .music-icon { margin-right: 8px; animation: spin 3s linear infinite; }
+        @keyframes spin { 100% { transform: rotate(360deg); } }
+        .marquee { overflow: hidden; width: 150px; }
+
+        /* Animations */
+        .liked { color: var(--accent-color) !important; animation: likePop 0.4s ease-out; }
+        @keyframes likePop { 0% { transform: scale(1); } 50% { transform: scale(1.4); } 100% { transform: scale(1); } }
+
+        .double-tap-heart {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%) scale(0);
+            pointer-events: none; color: var(--accent-color); z-index: 20;
+        }
+        .double-tap-heart.animate { animation: floatUp 0.8s ease-out forwards; }
+        @keyframes floatUp {
+            0% { transform: translate(-50%, -50%) scale(0) rotate(-15deg); opacity: 0; }
+            15% { transform: translate(-50%, -50%) scale(1.2) rotate(0deg); opacity: 1; }
+            100% { transform: translate(-50%, -50%) scale(2.5) translateY(-80px); opacity: 0; }
+        }
+
+        /* --- 2. CHAT STYLE --- */
+        #chat-view { background: #000; display: none; flex-direction: column; }
+        #chat-view.active { display: flex; }
+        
+        .chat-header {
+            padding: 15px; background: #111; border-bottom: 1px solid #333;
+            text-align: center; font-weight: bold; position: sticky; top: 0; z-index: 10;
+            display: flex; justify-content: space-between; align-items: center;
+        }
+        .chat-back { background: none; border: none; color: white; font-size: 24px; padding: 0 10px; cursor: pointer; }
+        
+        .chat-list { flex: 1; overflow-y: auto; padding: 15px; display: flex; flex-direction: column; gap: 10px; }
+        
+        .chat-bubble {
+            max-width: 75%; padding: 10px 14px; border-radius: 18px; font-size: 14px; line-height: 1.4;
+            position: relative; word-wrap: break-word;
+        }
+        .chat-bubble.mine {
+            align-self: flex-end; background: var(--accent-color); color: white; border-bottom-right-radius: 4px;
+        }
+        .chat-bubble.other {
+            align-self: flex-start; background: #333; color: white; border-bottom-left-radius: 4px;
+        }
+        .chat-meta { font-size: 10px; opacity: 0.7; margin-bottom: 4px; display: block; }
+
+        .chat-input-area {
+            padding: 10px; background: #111; display: flex; gap: 10px; align-items: center; padding-bottom: calc(var(--safe-area) + 10px);
+        }
+        .chat-input {
+            flex: 1; background: #222; border: none; padding: 12px; border-radius: 24px; color: white; outline: none;
+        }
+        .chat-send-btn {
+            background: var(--accent-color); color: white; border: none; padding: 10px 16px; border-radius: 24px; font-weight: bold; cursor: pointer;
+        }
+
+        /* --- 3. PROFILE STYLE --- */
+        #profile-view { padding: 30px 20px; text-align: center; }
+        
+        .profile-avatar-wrapper { position: relative; display: inline-block; margin-bottom: 20px; }
+        .profile-avatar {
+            width: 120px; height: 120px; border-radius: 50%; object-fit: cover; border: 4px solid #333;
+        }
+        .camera-icon {
+            position: absolute; bottom: 0; right: 0; background: var(--accent-color);
+            width: 36px; height: 36px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+            border: 3px solid #000; cursor: pointer;
+        }
+        
+        .profile-form { text-align: left; margin-top: 30px; }
+        .form-group { margin-bottom: 20px; }
+        .form-label { display: block; font-size: 12px; color: #888; margin-bottom: 8px; font-weight: bold; }
+        .form-input {
+            width: 100%; padding: 14px; background: #1a1a1a; border: 1px solid #333; border-radius: 8px; color: white; outline: none; font-size: 15px;
+        }
+        .form-input:focus { border-color: var(--accent-color); }
+        .btn-primary {
+            width: 100%; padding: 15px; background: var(--accent-color); color: white; border: none; border-radius: 8px; font-weight: bold; font-size: 16px; cursor: pointer;
+        }
+        
+        .btn-chat-trigger {
+            width: 100%; padding: 15px; background: #333; color: white; border: none; border-radius: 8px; font-weight: bold; font-size: 16px; cursor: pointer; margin-top: 15px;
+            display: flex; align-items: center; justify-content: center; gap: 10px;
+        }
+
+        /* --- NAVIGATION (UPDATED: ALIGNED) --- */
+        .bottom-nav {
+            height: var(--nav-height); background-color: #000; border-top: 1px solid #222;
+            display: flex; justify-content: space-around; align-items: center; z-index: 50;
+            padding: 0 10px; padding-bottom: env(safe-area-inset-bottom);
+        }
+        
+        .nav-item {
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            color: #666; text-decoration: none; font-size: 10px; 
+            flex: 1; height: 100%; cursor: pointer;
+            position: relative;
+        }
+        .nav-item.active { color: white; }
+        .nav-item svg { margin-bottom: 4px; transition: transform 0.2s; }
+        
+        /* Middle Button Item (Upload) */
+        .nav-item-upload {
+            /* No special positioning needed, flexbox handles it */
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            cursor: pointer; flex: 1; height: 100%;
+        }
+
+        .nav-center-btn {
+            width: 48px; height: 34px; background: white; border-radius: 10px; 
+            display: flex; justify-content: center; align-items: center;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2); /* Slight shadow for button, not floating */
+            margin-bottom: 4px;
+        }
+        /* Gradient borders for the button */
+        .nav-center-btn::before { content: ''; position: absolute; left: -4px; width: 4px; height: 34px; background-color: #0ff; border-radius: 5px 0 0 5px; }
+        .nav-center-btn::after { content: ''; position: absolute; right: -4px; width: 4px; height: 34px; background-color: var(--accent-color); border-radius: 0 5px 5px 0; }
+        .nav-center-btn svg { margin: 0; width: 22px; height: 22px; color: black; }
+
+        /* --- MODALS --- */
+        .modal {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); z-index: 100;
+            display: none; justify-content: center; align-items: flex-end; backdrop-filter: blur(5px);
+        }
+        .modal.active { display: flex; }
+        .modal-content {
+            background: #181818; width: 100%; border-radius: 20px 20px 0 0; padding: 25px;
+            display: flex; flex-direction: column; animation: slideUp 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+            padding-bottom: max(25px, var(--safe-area));
+            max-height: 80%;
+        }
+        .modal-content-upload { height: auto; border-radius: 20px; margin: 20px; width: calc(100% - 40px); align-self: center; }
+        @keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+
+        .modal-header { display: flex; justify-content: space-between; margin-bottom: 20px; align-items: center; }
+        .close-btn { background: none; border: none; color: #fff; font-size: 28px; cursor: pointer; padding: 0 10px; }
+
+        .comment-list { flex: 1; overflow-y: auto; margin-bottom: 15px; padding-right: 5px; }
+        .comment-item { display: flex; gap: 12px; margin-bottom: 18px; align-items: flex-start; }
+        .comment-avatar { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; background: #333; flex-shrink: 0; }
+        .comment-bubble { background: #222; padding: 10px 14px; border-radius: 12px; font-size: 14px; max-width: 85%; }
+        .comment-user { font-size: 12px; color: var(--accent-color); font-weight: bold; margin-bottom: 4px; }
+        
+        .comment-input-area { display: flex; gap: 10px; border-top: 1px solid #333; padding-top: 15px; }
+        .comment-input { flex: 1; background: #333; border: none; padding: 12px; border-radius: 24px; color: white; outline: none; }
+        
+        .upload-preview { width: 100%; height: 220px; background: #222; margin-bottom: 15px; display: flex; align-items: center; justify-content: center; border-radius: 12px; position: relative; overflow: hidden; border: 2px dashed #444; }
+        .upload-video { width: 100%; height: 100%; object-fit: contain; display: none; }
+        
+        /* Toast */
+        #toast {
+            position: fixed; top: 20px; left: 50%; transform: translateX(-50%) translateY(-100px);
+            background: #333; padding: 12px 24px; border-radius: 30px; font-size: 14px; color: white;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.5); opacity: 0; transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275); z-index: 200;
+        }
+        #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    </style>
+</head>
+<body>
+
+    <!-- VIEW 1: FEED -->
+    <main id="feed-view" class="view-section active">
+        <div style="position:absolute; top:50%; left:50%; transform:translate(-50%, -50%); color:#666; font-weight:bold;">
+            MEMUAT XAMZ...
+        </div>
+    </main>
+
+    <!-- VIEW 2: CHAT -->
+    <main id="chat-view" class="view-section">
+        <div class="chat-header">
+            <button class="chat-back" onclick="window.goBackToProfile()">&lsaquo;</button>
+            <span>Obrolan Publik</span>
+            <span style="width:24px"></span> 
+        </div>
+        <div class="chat-list" id="global-chat-list">
+            <!-- Chat items -->
+        </div>
+        <div class="chat-input-area">
+            <input type="text" class="chat-input" id="chat-input" placeholder="Tulis pesan...">
+            <button class="chat-send-btn" onclick="window.sendChat()">Kirim</button>
+        </div>
+    </main>
+
+    <!-- VIEW 3: PROFILE -->
+    <main id="profile-view" class="view-section">
+        <div class="profile-avatar-wrapper">
+            <img src="https://picsum.photos/200" id="my-profile-img" class="profile-avatar">
+            <div class="camera-icon" onclick="document.getElementById('profile-pic-input').click()">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="#000"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>
+            </div>
+            <input type="file" id="profile-pic-input" accept="image/*" style="display:none" onchange="window.handleProfilePic(this)">
+        </div>
+        
+        <button class="btn-chat-trigger" onclick="window.openChat()">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2z"/></svg>
+            Buka Obrolan Publik
+        </button>
+        
+        <div class="profile-form">
+            <div class="form-group">
+                <label class="form-label">NAMA PENGGUNA</label>
+                <input type="text" id="input-name" class="form-input" placeholder="Nama Anda">
+            </div>
+            <div class="form-group">
+                <label class="form-label">NICKNAME (@)</label>
+                <input type="text" id="input-nick" class="form-input" placeholder="@username">
+            </div>
+            <button class="btn-primary" onclick="window.saveProfile()">SIMPAN PROFIL</button>
+        </div>
+    </main>
+
+    <!-- NAVIGATION (ALIGNED) -->
+    <nav class="bottom-nav">
+        <!-- Left: Home -->
+        <div class="nav-item active" onclick="window.switchView('feed', this)">
+            <svg viewBox="0 0 24 24"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>
+            <span>Home</span>
+        </div>
+        
+        <!-- Center: Upload (Inline) -->
+        <div class="nav-item-upload" onclick="window.openUploadModal()">
+            <div class="nav-center-btn">
+                <svg viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
+            </div>
+        </div>
+        
+        <!-- Right: Profile -->
+        <div class="nav-item" onclick="window.switchView('profile', this)">
+            <svg viewBox="0 0 24 24"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>
+            <span>Saya</span>
+        </div>
+    </nav>
+
+    <!-- MODAL KOMENTAR -->
+    <div class="modal" id="comment-modal">
+        <div class="modal-content" onclick="event.stopPropagation()">
+            <div class="modal-header">
+                <span id="comment-count">Komentar</span>
+                <button class="close-btn" onclick="window.toggleModal('comment-modal')">&times;</button>
+            </div>
+            <div class="comment-list" id="comment-list"></div>
+            <div class="comment-input-area">
+                <input type="text" class="comment-input" id="comment-input" placeholder="Tambahkan komentar...">
+                <button class="action-btn" style="color: var(--accent-color)" onclick="window.postComment()">Kirim</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL UPLOAD -->
+    <div class="modal" id="upload-modal">
+        <div class="modal-content modal-content-upload" onclick="event.stopPropagation()">
+            <div class="modal-header">
+                <span>Upload Video Baru</span>
+                <button class="close-btn" onclick="window.toggleModal('upload-modal')">&times;</button>
+            </div>
+            
+            <div class="upload-preview" id="upload-preview-area">
+                <span style="color:#666">Klik Pilih Video</span>
+                <video id="preview-video" class="upload-video" controls></video>
+            </div>
+
+            <input type="file" id="video-file" accept="video/*" style="display:none" onchange="window.handleFileSelect(this)">
+            <button class="btn-primary" style="background:#333; margin-bottom:15px;" onclick="document.getElementById('video-file').click()">Pilih Video</button>
+            
+            <input type="text" id="upload-caption" class="form-input" placeholder="Tulis caption seru..." style="margin-bottom: 15px;">
+            <button class="btn-primary" onclick="window.uploadToCloudinary()">UPLOAD SEKARANG</button>
+        </div>
+    </div>
+
+    <div id="toast">Notifikasi</div>
+
+    <!-- JAVASCRIPT -->
+    <script type="module">
+        // 1. IMPORT
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/12.9.0/firebase-app.js";
+        import { getDatabase, ref, push, onValue, update, set, serverTimestamp } from "https://www.gstatic.com/firebasejs/12.9.0/firebase-database.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.9.0/firebase-auth.js";
+
+        // 2. FIREBASE CONFIG
+        const firebaseConfig = {
+            apiKey: "AIzaSyD7dLpJ2uboLM7ZWEbMvAXY2C1UZQEq8AQ",
+            authDomain: "xamz-projec-shorts.firebaseapp.com",
+            databaseURL: "https://xamz-projec-shorts-default-rtdb.asia-southeast1.firebasedatabase.app",
+            projectId: "xamz-projec-shorts",
+            storageBucket: "xamz-projec-shorts.appspot.com",
+            messagingSenderId: "21664356664",
+            appId: "1:21664356664:web:07dac03d98c0d04d76c9cd"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getDatabase(app);
+        const auth = getAuth(app);
+
+        // 3. CLOUDINARY CONFIG
+        const CLOUD_NAME = "di3mo0jm7";
+        const UPLOAD_PRESET = "xamz_unsigned";
+
+        // STATE VARIABLES
+        let currentUser = null;
+        let userProfile = { displayName: "Tamu", photoURL: "", nickname: "@tamu" };
+        let currentVideoId = null;
+        let selectedVideoFile = null;
+        let selectedProfileFile = null;
+
+        // AUTH
+        signInAnonymously(auth);
+        onAuthStateChanged(auth, (user) => {
+            if (user) {
+                currentUser = user;
+                initUserProfile(user.uid);
+            }
+        });
+
+        function initUserProfile(uid) {
+            onValue(ref(db, 'users/' + uid), (snap) => {
+                const data = snap.val();
+                if (data) userProfile = { ...userProfile, ...data };
+                updateProfileUI();
+            });
+            // Listen for Chat
+            listenToChat();
+        }
+
+        function updateProfileUI() {
+            const img = document.getElementById('my-profile-img');
+            img.src = userProfile.photoURL || "https://picsum.photos/200";
+            document.getElementById('input-name').value = userProfile.displayName;
+            document.getElementById('input-nick').value = userProfile.nickname;
+        }
+
+        // ===========================
+        // 4. FEED LOGIC
+        // ===========================
+        const loadedVideoIds = new Set();
+
+        function initFeed() {
+            const videosRef = ref(db, 'videos');
+            
+            onValue(videosRef, (snapshot) => {
+                const container = document.getElementById('feed-view');
+                const data = snapshot.val();
+
+                if (loadedVideoIds.size === 0) container.innerHTML = '';
+
+                if (!data) return;
+
+                const videosArray = Object.keys(data).map(key => ({ id: key, ...data[key] }));
+                videosArray.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+
+                const fragment = document.createDocumentFragment();
+
+                videosArray.forEach((vid) => {
+                    if (!loadedVideoIds.has(vid.id)) {
+                        const el = createShortElement(vid, vid.id);
+                        fragment.appendChild(el);
+                        loadedVideoIds.add(vid.id);
+                    }
+                });
+
+                container.appendChild(fragment);
+                setupIntersectionObserver();
+            });
+        }
+
+        function createShortElement(data, key) {
+            const div = document.createElement('div');
+            div.className = 'short-item';
+            div.dataset.id = key;
+
+            const likes = data.likes || 0;
+            
+            onValue(ref(db, 'comments/' + key), (snap) => {
+                const count = snap.val() ? Object.keys(snap.val()).length : 0;
+                const label = div.querySelector('.comment-count');
+                if(label) label.innerText = count;
+            });
+
+            div.innerHTML = `
+                <video class="short-video" loop playsinline preload="metadata">
+                    <source src="${data.url}" type="video/mp4">
+                </video>
+                
+                <div class="play-status-icon">❚❚</div>
+                <svg class="double-tap-heart" viewBox="0 0 24 24" width="100" height="100">
+                    <path fill="#fe2c55" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+                </svg>
+
+                <div class="overlay-ui">
+                    <div class="info-area">
+                        <div class="username">${data.nickname || data.username || '@user'}</div>
+                        <div class="caption">${data.desc || ''}</div>
+                        <div class="music-ticker">
+                            <svg class="music-icon" viewBox="0 0 24 24" width="14" height="14" fill="white"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg>
+                            <div class="marquee">Original Sound - Xamz Music</div>
+                        </div>
+                    </div>
+
+                    <div class="actions-sidebar">
+                        <div class="avatar-container">
+                            <img src="${data.avatar || 'https://picsum.photos/100'}" class="avatar">
+                        </div>
+
+                        <button class="action-btn" onclick="window.toggleLike('${key}', this)">
+                            <svg viewBox="0 0 24 24" class="heart-icon">
+                                <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+                            </svg>
+                            <span class="action-label like-count">${likes}</span>
+                        </button>
+
+                        <button class="action-btn" onclick="window.openComments('${key}')">
+                            <svg viewBox="0 0 24 24">
+                                <path d="M21.99 4c0-1.1-.89-2-1.99-2H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h14l4 4-.01-18z"/>
+                            </svg>
+                            <span class="action-label comment-count">0</span>
+                        </button>
+
+                        <button class="action-btn" onclick="window.shareVideo()">
+                            <svg viewBox="0 0 24 24">
+                                <path d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92 1.61 0 2.92-1.31 2.92-2.92s-1.31-2.92-2.92-2.92z"/>
+                            </svg>
+                            <span class="action-label">Share</span>
+                        </button>
+                    </div>
+                </div>
+            `;
+            
+            const video = div.querySelector('.short-video');
+            const icon = div.querySelector('.play-status-icon');
+            
+            video.addEventListener('click', () => {
+                if (video.paused) {
+                    video.play();
+                    icon.classList.remove('visible');
+                } else {
+                    video.pause();
+                    icon.classList.add('visible');
+                }
+            });
+
+            return div;
+        }
+
+        function setupIntersectionObserver() {
+            const options = { root: document.getElementById('feed-view'), threshold: 0.6 };
+            const observer = new IntersectionObserver((entries) => {
+                entries.forEach(entry => {
+                    const video = entry.target.querySelector('video');
+                    if (!video) return;
+                    
+                    if (entry.isIntersecting) {
+                        video.play().catch(() => {});
+                        entry.target.querySelector('.play-status-icon').classList.remove('visible');
+                    } else {
+                        video.pause();
+                    }
+                });
+            }, options);
+
+            document.querySelectorAll('.short-item:not(.observed)').forEach(item => {
+                item.classList.add('observed');
+                observer.observe(item);
+            });
+        }
+
+        // ===========================
+        // 5. CHAT LOGIC
+        // ===========================
+        function listenToChat() {
+            const chatRef = ref(db, 'chat');
+            onValue(chatRef, (snap) => {
+                const list = document.getElementById('global-chat-list');
+                const data = snap.val();
+                list.innerHTML = '';
+                if(!data) return;
+
+                Object.values(data).forEach(msg => {
+                    const isMine = msg.uid === currentUser.uid;
+                    const div = document.createElement('div');
+                    div.className = `chat-bubble ${isMine ? 'mine' : 'other'}`;
+                    div.innerHTML = `
+                        <span class="chat-meta">${isMine ? 'Anda' : (msg.name || 'Anonim')}</span>
+                        ${msg.text}
+                    `;
+                    list.appendChild(div);
+                });
+                
+                if(document.getElementById('chat-view').classList.contains('active')) {
+                    list.scrollTop = list.scrollHeight;
+                }
+            });
+        }
+
+        window.openChat = function() {
+            document.querySelectorAll('.view-section').forEach(v => v.classList.remove('active'));
+            document.getElementById('chat-view').classList.add('active');
+            
+            setTimeout(() => {
+                const list = document.getElementById('global-chat-list');
+                list.scrollTop = list.scrollHeight;
+            }, 50);
+        }
+
+        window.goBackToProfile = function() {
+            document.querySelectorAll('.view-section').forEach(v => v.classList.remove('active'));
+            document.getElementById('profile-view').classList.add('active');
+        }
+
+        window.sendChat = function() {
+            const input = document.getElementById('chat-input');
+            const text = input.value.trim();
+            if(!text) return;
+            
+            push(ref(db, 'chat'), {
+                uid: currentUser.uid,
+                name: userProfile.displayName,
+                text: text,
+                timestamp: serverTimestamp()
+            });
+            input.value = '';
+        }
+
+        // ===========================
+        // 6. UPLOAD LOGIC
+        // ===========================
+        window.handleFileSelect = function(input) {
+            if (input.files && input.files[0]) {
+                selectedVideoFile = input.files[0];
+                const preview = document.getElementById('preview-video');
+                preview.src = URL.createObjectURL(selectedVideoFile);
+                preview.style.display = 'block';
+            }
+        }
+
+        window.uploadToCloudinary = async function() {
+            if (!selectedVideoFile) return showToast("Pilih video dulu!");
+            
+            const caption = document.getElementById('upload-caption').value;
+            const btn = document.querySelector('#upload-modal .btn-primary:last-child');
+            btn.innerText = "MENGUPLOAD...";
+            btn.disabled = true;
+
+            try {
+                const formData = new FormData();
+                formData.append("file", selectedVideoFile);
+                formData.append("upload_preset", UPLOAD_PRESET);
+
+                const res = await fetch(`https://api.cloudinary.com/v1_1/${CLOUD_NAME}/video/upload`, {
+                    method: "POST", body: formData
+                });
+                const data = await res.json();
+                const videoURL = data.secure_url;
+
+                const newVideoRef = push(ref(db, "videos"));
+                await set(newVideoRef, {
+                    url: videoURL,
+                    caption: caption,
+                    likes: 0,
+                    createdAt: Date.now(),
+                    uid: currentUser.uid,
+                    username: userProfile.displayName,
+                    nickname: userProfile.nickname,
+                    avatar: userProfile.photoURL || "https://picsum.photos/100"
+                });
+
+                showToast("Video Terupload!");
+                toggleModal('upload-modal');
+                document.getElementById('video-file').value = "";
+                document.getElementById('preview-video').style.display = 'none';
+                document.getElementById('upload-caption').value = "";
+                selectedVideoFile = null;
+
+            } catch (error) {
+                console.error(error);
+                showToast("Gagal Upload");
+            } finally {
+                btn.innerText = "UPLOAD SEKARANG";
+                btn.disabled = false;
+            }
+        }
+
+        window.handleProfilePic = function(input) {
+            if (input.files && input.files[0]) {
+                selectedProfileFile = input.files[0];
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    document.getElementById('my-profile-img').src = e.target.result;
+                }
+                reader.readAsDataURL(selectedProfileFile);
+            }
+        }
+
+        window.saveProfile = async function() {
+            const name = document.getElementById('input-name').value;
+            const nick = document.getElementById('input-nick').value;
+            if(!name || !nick) return showToast("Isi nama & nickname");
+
+            let photoURL = userProfile.photoURL;
+
+            if (selectedProfileFile) {
+                try {
+                    const formData = new FormData();
+                    formData.append("file", selectedProfileFile);
+                    formData.append("upload_preset", UPLOAD_PRESET);
+                    
+                    const res = await fetch(`https://api.cloudinary.com/v1_1/${CLOUD_NAME}/image/upload`, {
+                        method: "POST", body: formData
+                    });
+                    const data = await res.json();
+                    photoURL = data.secure_url;
+                } catch(e) {
+                    return showToast("Gagal upload foto");
+                }
+            }
+
+            update(ref(db, 'users/' + currentUser.uid), {
+                displayName: name,
+                nickname: nick,
+                photoURL: photoURL
+            }).then(() => {
+                showToast("Profil Disimpan!");
+                selectedProfileFile = null;
+            });
+        }
+
+        // ===========================
+        // 7. INTERACTION
+        // ===========================
+
+        window.openComments = function(videoId) {
+            currentVideoId = videoId;
+            const modal = document.getElementById('comment-modal');
+            const list = document.getElementById('comment-list');
+            list.innerHTML = '';
+            toggleModal('comment-modal');
+
+            onValue(ref(db, 'comments/' + videoId), (snapshot) => {
+                list.innerHTML = '';
+                const data = snapshot.val();
+                if (!data) return;
+
+                Object.values(data).forEach(c => {
+                    const item = document.createElement('div');
+                    item.className = 'comment-item';
+                    item.innerHTML = `
+                        <img src="${c.userAvatar || 'https://picsum.photos/50'}" class="comment-avatar">
+                        <div class="comment-bubble">
+                            <div class="comment-user">${c.userName || 'Anonim'}</div>
+                            ${c.text}
+                        </div>
+                    `;
+                    list.appendChild(item);
+                });
+            });
+        }
+
+        window.postComment = function() {
+            const input = document.getElementById('comment-input');
+            const text = input.value.trim();
+            if(!text || !currentVideoId) return;
+
+            push(ref(db, 'comments/' + currentVideoId), {
+                uid: currentUser.uid,
+                text: text,
+                userName: userProfile.displayName,
+                userAvatar: userProfile.photoURL,
+                timestamp: Date.now()
+            }).then(() => input.value = '');
+        }
+
+        window.toggleLike = function(id, btnElement) {
+            const icon = btnElement.querySelector('svg');
+            if (icon.classList.contains('liked')) return;
+
+            icon.classList.add('liked');
+            
+            onValue(ref(db, 'videos/' + id + '/likes'), (snap) => {
+                const current = snap.val() || 0;
+                update(ref(db, 'videos/' + id), { likes: current + 1 });
+                btnElement.querySelector('.like-count').innerText = current + 1;
+            }, { onlyOnce: true });
+        }
+
+        window.switchView = function(viewName, el) {
+            document.querySelectorAll('.nav-item, .nav-item-upload').forEach(i => i.classList.remove('active'));
+            if(el) el.classList.add('active');
+            
+            document.querySelectorAll('.view-section').forEach(v => v.classList.remove('active'));
+            document.getElementById(viewName + '-view').classList.add('active');
+        }
+
+        window.openUploadModal = function() {
+            toggleModal('upload-modal');
+        }
+
+        window.toggleModal = function(id) {
+            const modal = document.getElementById(id);
+            if (modal.classList.contains('active')) {
+                modal.classList.remove('active');
+                setTimeout(() => modal.style.display = 'none', 300);
+            } else {
+                modal.style.display = 'flex';
+                void modal.offsetWidth;
+                modal.classList.add('active');
+            }
+        }
+        
+        window.shareVideo = function() { showToast("Link disalin!"); }
+
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            toast.innerText = msg;
+            toast.classList.add('show');
+            setTimeout(() => toast.classList.remove('show'), 3000);
+        }
+
+        let lastTap = 0;
+        document.getElementById('feed-view').addEventListener('click', (e) => {
+            if (e.target.closest('.action-btn') || e.target.closest('.avatar-container')) return;
+            
+            const now = new Date().getTime();
+            if (now - lastTap < 300) {
+                const item = e.target.closest('.short-item');
+                const heart = item.querySelector('.double-tap-heart');
+                heart.classList.remove('animate');
+                void heart.offsetWidth;
+                heart.classList.add('animate');
+                
+                const id = item.dataset.id;
+                const likeBtn = item.querySelector('.action-btn .heart-icon').closest('button');
+                window.toggleLike(id, likeBtn);
+            }
+            lastTap = now;
+        });
+
+        initFeed();
+
+    </script>
+</body>
+</html>
